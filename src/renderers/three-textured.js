@@ -9,7 +9,7 @@ export async function createTexturedViewer(container){
   const T=await threePromise;
   if(!container?.isConnected)throw Error("3D container is unavailable.");
   let renderer,observer,geometry=null,texture=null,material=null,wireMaterial=null,borderMaterial=null;
-  let mesh=null,lines=null,borders=null,report=null,destroyed=false;
+  let mesh=null,lines=null,borders=null,selection=null,report=null,destroyed=false;
   const scene=new T.Scene(),group=new T.Group();scene.add(group);
   const camera=new T.OrthographicCamera(-1.8,1.8,1.4,-1.4,.01,100);
   camera.position.set(0,0,5);camera.lookAt(0,0,0);
@@ -34,7 +34,9 @@ export async function createTexturedViewer(container){
     renderer.setSize(width,height,false);draw();
   }
   observer=new ResizeObserver(resize);observer.observe(container);
+  function clearSelection(){if(selection){group.remove(selection);selection.geometry.dispose();selection.material.dispose();selection=null;}}
   function releaseModel(){
+    clearSelection();
     if(mesh){group.remove(mesh);mesh=null;}
     if(lines){group.remove(lines);lines.geometry.dispose();lines=null;}
     if(borders){group.remove(borders);borders.geometry.dispose();borders=null;}
@@ -113,6 +115,31 @@ export async function createTexturedViewer(container){
     }
     draw();
   }
+  // Diagnostic visualization is downstream of the reconstruction; no export data is mutated.
+  function setDebugMode(mode="surface"){
+    if(destroyed||!material)return;
+    const source=mode==="provenance",error=mode==="error";
+    material.map=source||error?null:texture;
+    material.color.set(source?0xe8b74b:error?0x9298a9:0xffffff);
+    material.needsUpdate=true;
+    draw();
+  }
+  function pickTriangle(clientX,clientY){
+    if(destroyed||!mesh||!geometry)return null;
+    const rect=renderer.domElement.getBoundingClientRect();
+    if(rect.width<=0||rect.height<=0)return null;
+    const ndc=new T.Vector2(2*(clientX-rect.left)/rect.width-1,1-2*(clientY-rect.top)/rect.height);
+    scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+    const ray=new T.Raycaster();ray.setFromCamera(ndc,camera);
+    const hit=ray.intersectObject(mesh,false)[0];clearSelection();
+    if(!hit||hit.faceIndex==null){draw();return null;}
+    const i=hit.faceIndex,index=geometry.index,pos=geometry.attributes.position;
+    const vertices=[index.getX(i*3),index.getX(i*3+1),index.getX(i*3+2)];
+    const coordinates=vertices.flatMap(v=>[pos.getX(v),pos.getY(v),pos.getZ(v)]);
+    const outline=new T.BufferGeometry();outline.setAttribute("position",new T.Float32BufferAttribute(coordinates,3));
+    selection=new T.LineLoop(outline,new T.LineBasicMaterial({color:0xffe58a,depthTest:false,depthWrite:false}));selection.renderOrder=10;group.add(selection);draw();
+    return {index:i,vertices};
+  }
   function diagnostics(){
     return {ready:Boolean(mesh),wireDepthTest:wireMaterial?.depthTest??null,
       wireVisible:lines?.visible??false,bordersVisible:borders?.visible??false,report};
@@ -129,5 +156,5 @@ export async function createTexturedViewer(container){
     renderer.domElement.remove();destroyed=true;
   }
   resize();
-  return {setModel,setView,screenshot,diagnostics,dispose,render:draw};
+  return {setModel,setView,setDebugMode,pickTriangle,screenshot,diagnostics,dispose,render:draw};
 }
