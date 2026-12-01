@@ -45,3 +45,11 @@ test("face-centered projection is finite and stable when face is not at image ce
   assert.ok(output.every(p=>Object.values(p).every(Number.isFinite)));
   assert.ok(Math.abs(output.reduce((s,p)=>s+p.x,0)/output.length)<.25);
 });
+
+import { SNAP_POINTS, nearestSnap } from "../src/studio/mobile-studio.js";
+test("mobile studio uses approved 33/50/67/75 snap points",()=>{
+  assert.deepEqual(SNAP_POINTS,[33,50,67,75]);
+  for(const n of SNAP_POINTS) assert.equal(nearestSnap(n),n);
+  assert.equal(nearestSnap(15),33);assert.equal(nearestSnap(43),50);
+  assert.equal(nearestSnap(61),67);assert.equal(nearestSnap(100),75);
+});
