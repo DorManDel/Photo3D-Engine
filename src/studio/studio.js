@@ -3,6 +3,8 @@ import { CAPTURE_SLOTS, validateCaptureFile, evaluateCapture, buildCapturePlan }
 import { setupReconstructionBaseline } from "./studio-reconstruction.js";
 import { setupResearchMeshImporter } from "./research-head-viewer.js";
 
+import { setupMobileStudio } from "./mobile-studio.js";
+
 const $=id=>document.getElementById(id);
 const tabs=[...document.querySelectorAll("[data-view-target]")];
 const validViews=new Set(tabs.map(tab=>tab.dataset.viewTarget));
@@ -10,6 +12,7 @@ let activeView="lab",selectedProvider="mica";
 const captures=Object.create(null);
 const generations=Object.create(null);
 const urls=Object.create(null);
+const mobileStudio=setupMobileStudio();
 const reconstruction=setupReconstructionBaseline({
   getFrontImageUrl:()=>urls.front||null,
   getReferenceCount:()=>evaluateCapture(captures).imageCount
@@ -166,7 +169,7 @@ addEventListener("pagehide",()=>{
 });
 // Non-sensitive diagnostics only. No filenames, image bytes or faces.
 window.photo3dStudioStatus=()=>({
-  activeView,selectedProvider,
+  activeView,selectedProvider,mobileStudio:mobileStudio.status(),
   imageSlots:CAPTURE_SLOTS.filter(slot=>Boolean(captures[slot.id])).map(slot=>slot.id),
   inferenceExecuted:reconstruction.status().ready,
   baseline:reconstruction.status(),
