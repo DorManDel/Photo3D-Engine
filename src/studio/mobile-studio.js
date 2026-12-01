@@ -20,7 +20,7 @@ export function setupMobileStudio(){
   const fullBtn=button("Expand",()=>setFull(!full));
   bar.append(brand,sizes,fullBtn);viewport.append(bar);
   const stage=el("div","ms-stage"),empty=el("div","ms-empty","Choose a front portrait below, then Generate.");
-  stage.append(viewer,empty);viewport.append(stage);
+  result.replaceChildren(viewer);stage.append(result,empty);viewport.append(stage);
   const overlay=el("div","ms-overlay"),quick=el("div","ms-quick");
   const overlayBtn=button("Debug",()=>{overlay.hidden=!overlay.hidden;overlayBtn.setAttribute("aria-expanded",String(!overlay.hidden));});
   overlayBtn.setAttribute("aria-expanded","false");
@@ -40,20 +40,20 @@ export function setupMobileStudio(){
   nav.setAttribute("aria-label","Reconstruction tools");
   const names=[["capture","Capture"],["view","View"],["debug","Debug"],["export","Export"],["research","Research"]];
   const tabButtons=names.map(([id,label])=>{const b=button(label,()=>selectTab(id));b.dataset.tab=id;b.setAttribute("aria-controls","ms-panel-"+id);const panel=el("section","ms-panel");panel.id="ms-panel-"+id;panels.set(id,panel);body.append(panel);return b;});
-  nav.append(...tabButtons);lower.append(nav,body);shell.append(viewport,handle,lower);
+  nav.append(...tabButtons);lower.append(nav,status,body);shell.append(viewport,handle,lower);
   const capturePanel=panels.get("capture"),viewPanel=panels.get("view"),debugPanel=panels.get("debug"),exportPanel=panels.get("export"),researchPanel=panels.get("research");
   const front=capture.querySelector('[for="capture-front"]'),extras=el("details","ms-extra"),summary=el("summary",null,"Optional reference views · not fused");
   const grid=capture.querySelector(".capture-grid");extras.append(summary,grid);capture.insertBefore(front,extras.parentNode===capture?extras:capture.querySelector(".capture-options"));capture.insertBefore(extras,capture.querySelector(".capture-options"));
   capture.querySelector(".studio-card-top h3").textContent="Front portrait";
   const generate=$("run-baseline"),download=$("download-baseline-glb"),reset=$("reset-baseline");
   generate.textContent="Generate face mesh";download.textContent="Export GLB";
-  const primary=el("div","ms-actions");primary.append(generate,reset);capturePanel.append(primary,status,capture);
+  const primary=el("div","ms-actions");primary.append(generate,reset);capturePanel.append(primary,capture);
   viewPanel.append(viewControls,el("p","ms-note","Drag to orbit · pinch or wheel to zoom. The back of the head is not reconstructed."));
   debugPanel.append(modePanel,debugStatus,el("p","ms-note","Tap a real triangle to inspect its index and vertices. Source-supported texture ≠ measured 3D depth. Missing surfaces are not generated."),progress,report);
   exportPanel.append(download,el("p","ms-note","GLB contains original photo texture and an open 2.5D face. Keep it private. No rig."));
   researchPanel.append(providers,research,process);
-  // Retain the original result node as the controller's readiness sentinel, but keep the viewer always visible.
-  result.hidden=true;result.classList.add("ms-result-sentinel");root.replaceChildren(shell,result);
+  // Keep the controller readiness node and renderer together in the pinned viewport.
+  result.hidden=true;result.classList.add("ms-result-stage");root.replaceChildren(shell);
   function selectTab(id){currentTab=id;for(const [name,p] of panels)p.hidden=name!==id;for(const b of tabButtons)b.setAttribute("aria-pressed",String(b.dataset.tab===id));body.scrollTop=0;}
   function renderSplit(n){shell.style.setProperty("--ms-split",n+"%");handle.setAttribute("aria-valuenow",String(Math.round(n)));}
   function setSplit(n){split=nearestSnap(n);setFull(false);renderSplit(split);for(const [i,b] of sizeButtons.entries())b.setAttribute("aria-pressed",String(SNAP_POINTS[i]===split));}
