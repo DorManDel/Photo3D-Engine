@@ -5,7 +5,9 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
   const pane=$("baseline-result"),viewerRoot=$("baseline-viewer"),metrics=$("baseline-metrics");
   const status=$("baseline-status");
   const controls={yaw:$("baseline-yaw"),pitch:$("baseline-pitch"),zoom:$("baseline-zoom"),wire:$("baseline-wire")};
-  let viewer=null,baseline=null,running=false,exporting=false,serial=0,state="idle";
+  let viewer=null,baseline=null,running=false,exporting=false,serial=0,state="idle",debugMode="surface";
+  const root=$("view-reconstruction");
+  controls.yaw.min="-180";controls.yaw.max="180";controls.pitch.min="-85";controls.pitch.max="85";
   const steps=["input","model","mesh","render","export"];
   function progress(step,phase){
     const limit=steps.indexOf(step);
@@ -19,14 +21,17 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
     status.textContent=message;
     if(next)state=next;
   }
+  function debugText(message){for(const id of ["ms-debug-status","ms-overlay-status"]){const n=$(id);if(n)n.textContent=message;}}
+  function describeMode(){debugText(!baseline?"Generate a real face mesh first.":debugMode==="provenance"?"Amber: image-supported texture, inferred relative geometry. Yellow edges: missing/open surface. No generated back.":debugMode==="error"?"Measured geometry error: unknown. Held-out reference or calibrated scan required.":debugMode==="wire"?"Actual indexed mesh. Tap to inspect a triangle.":"Tap a real triangle to inspect its index and vertices.");}
   function setView(){
     if(!viewer)return;
     viewer.setView({
       yaw:Number(controls.yaw.value),pitch:Number(controls.pitch.value),
-      zoom:Number(controls.zoom.value),wireframe:controls.wire.checked,
-      wireStyle:"surface",depthStrength:1
+      zoom:Number(controls.zoom.value),wireframe:controls.wire.checked||debugMode==="wire"||debugMode==="provenance",
+      wireStyle:debugMode==="provenance"?"borders":"surface",depthStrength:1
     });
   }
+  root.addEventListener("photo3d:debug-mode",event=>{debugMode=event.detail;setView();viewer?.setDebugMode(debugMode);describeMode();});
   for(const item of Object.values(controls))item.addEventListener("input",setView);
   // Gesture behavior mirrors the original Photo Lab; no continuous render loop.
   const touches=new Map();
@@ -35,16 +40,18 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
     const [a,b]=[...touches.values()];
     return a&&b?Math.hypot(b.x-a.x,b.y-a.y):null;
   };
-  let lastPinch=null;
+  let lastPinch=null,tap=null;
   viewerRoot.addEventListener("pointerdown",event=>{
     if(!viewer)return;
     touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    tap=touches.size===1?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
     viewerRoot.setPointerCapture(event.pointerId);
     lastPinch=touches.size>1?pinch():null;
   });
   viewerRoot.addEventListener("pointermove",event=>{
     if(!touches.has(event.pointerId)||!viewer)return;
     const old=touches.get(event.pointerId);
+    if(tap&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>6)tap=null;
     touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(touches.size>=2){
       const d=pinch();
@@ -54,12 +61,15 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
       lastPinch=d;
     }else{
       const rect=viewerRoot.getBoundingClientRect();
-      controls.yaw.value=String(clamp(Number(controls.yaw.value)+160*(event.clientX-old.x)/Math.max(1,rect.width),-65,65));
-      controls.pitch.value=String(clamp(Number(controls.pitch.value)-100*(event.clientY-old.y)/Math.max(1,rect.height),-40,40));
+      controls.yaw.value=String(((Number(controls.yaw.value)+360*(event.clientX-old.x)/Math.max(1,rect.width)+180)%360+360)%360-180);
+      controls.pitch.value=String(clamp(Number(controls.pitch.value)-100*(event.clientY-old.y)/Math.max(1,rect.height),-85,85));
     }
     setView();
   });
-  function stopPointer(event){touches.delete(event.pointerId);lastPinch=touches.size>1?pinch():null;}
+  function stopPointer(event){
+    if(event.type==="pointerup"&&tap?.id===event.pointerId&&viewer){const hit=viewer.pickTriangle(event.clientX,event.clientY);if(hit)debugText("Triangle #"+hit.index+" · vertices "+hit.vertices.join(", ")+" · relative depth, not measured accuracy");else describeMode();}
+    tap=null;touches.delete(event.pointerId);lastPinch=touches.size>1?pinch():null;
+  }
   for(const event of ["pointerup","pointercancel","lostpointercapture"])viewerRoot.addEventListener(event,stopPointer);
   viewerRoot.addEventListener("wheel",event=>{
     if(!viewer)return;
@@ -93,7 +103,7 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
   function reset(){
     serial++;
     viewer?.dispose();viewer=null;baseline=null;
-    touches.clear();lastPinch=null;
+    touches.clear();lastPinch=null;tap=null;describeMode();
     running=false;exporting=false;pane.hidden=true;
     metrics.replaceChildren();viewerRoot.replaceChildren();
     controls.yaw.value="0";controls.pitch.value="0";controls.zoom.value="1";controls.wire.checked=false;
@@ -134,7 +144,7 @@ export function setupReconstructionBaseline({getFrontImageUrl,getReferenceCount}
         candidate.setModel(image,produced.result);
         viewer=candidate;
         baseline=produced;
-        setView();updateReport(produced,elapsed);
+        setView();viewer.setDebugMode(debugMode);describeMode();updateReport(produced,elapsed);
         progress("render","complete");
         setStatus("REAL RESULT: "+produced.surface.triangleCount+" official triangles; "+produced.audit.boundaryEdgeCount+" open edges. "+(count>1?"Extra views are NOT fused. ":"")+"Export GLB to inspect in Blender.","ready");
         download.disabled=false;
